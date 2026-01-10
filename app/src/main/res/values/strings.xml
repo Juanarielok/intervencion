@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">BALBINOR1</string>
+    <string name="maps_android_key">AIzaSyAPDSKo-OxLmBgGx1oPU28EsHfc-_eZd4E</string>
+    <string name="maps_web_key">AIzaSyC7jvVKtyYBRTJnJlxUbPR8mEqP3AbrB38</string>
 </resources>

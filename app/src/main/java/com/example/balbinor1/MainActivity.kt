@@ -464,15 +464,26 @@ fun GpsMapBox(destinoDireccion: String) {
         val origin = myLatLng ?: return@LaunchedEffect
         if (destinoDireccion.isBlank()) return@LaunchedEffect
 
-        val apiKey = readMapsApiKeyFromManifest(context) ?: return@LaunchedEffect
+        val apiKeyMaps = readMetaDataKey(context, "com.google.android.geo.API_KEY") ?: return@LaunchedEffect
+        val apiKeyWeb  = readMetaDataKey(context, "WEB_API_KEY") ?: return@LaunchedEffect
+
 
         loadingRoute = true
         try {
-            val dest = geocodeToLatLng(http, apiKey, destinoDireccion)
+            val dest = geocodeToLatLng(
+                http, apiKeyWeb, destinoDireccion,
+                androidPackage = context.packageName,
+                androidCertSha1 = ANDROID_CERT_SHA1
+            )
+
             destLatLng = dest
 
             if (dest != null) {
-                routePoints = computeRoutePolyline(http, apiKey, origin, dest)
+                routePoints = computeRoutePolyline(
+                    http, apiKeyWeb, origin, dest,
+                    androidPackage = context.packageName,
+                    androidCertSha1 = ANDROID_CERT_SHA1
+                )
 
                 // encuadrar origen+destino
                 val bounds = LatLngBounds.builder()
@@ -540,7 +551,11 @@ fun GpsMapBox(destinoDireccion: String) {
             }
             // Ruta
             if (routePoints.isNotEmpty()) {
-                Polyline(points = routePoints)
+                Polyline(
+                    points = routePoints,
+                    color = Color(0xFF1A73E8),
+                    width = 14f
+                )
             }
         }
 
@@ -573,21 +588,48 @@ private fun readMapsApiKeyFromManifest(context: android.content.Context): String
     return ai.metaData?.getString("com.google.android.geo.API_KEY")
 }
 
+///////////8888888888
+
+private fun readMetaDataKey(context: android.content.Context, name: String): String? {
+    val ai = context.packageManager.getApplicationInfo(
+        context.packageName,
+        PackageManager.GET_META_DATA
+    )
+    return ai.metaData?.getString(name)
+}
+
+private const val ANDROID_CERT_SHA1 =
+    "3E8D685191939D10BAD5D72B5CC24871093F546B"  // <-- mismo SHA1 pero SIN ":"
+
+
+
 private suspend fun geocodeToLatLng(
     http: OkHttpClient,
     apiKey: String,
-    address: String
+    address: String,
+    androidPackage: String,
+    androidCertSha1: String
 ): LatLng? = withContext(Dispatchers.IO) {
     val encoded = URLEncoder.encode(address, "UTF-8")
     val url = "https://maps.googleapis.com/maps/api/geocode/json?address=$encoded&key=$apiKey"
 
-    val req = Request.Builder().url(url).get().build()
+    val req = Request.Builder()
+        .url(url)
+        .get()
+        .addHeader("X-Android-Package", androidPackage)
+        .addHeader("X-Android-Cert", androidCertSha1)
+        .build()
+
     http.newCall(req).execute().use { resp ->
         Log.d("RUTA", "GEOCODE HTTP=${resp.code}")
 
         if (!resp.isSuccessful) return@withContext null
         val body = resp.body?.string() ?: return@withContext null
         val json = JSONObject(body)
+        val status = json.optString("status")
+        val err = json.optString("error_message")
+        Log.d("RUTA", "GEOCODE status=$status err=$err")
+
         val results = json.optJSONArray("results") ?: return@withContext null
         if (results.length() == 0) return@withContext null
         val loc = results.getJSONObject(0)
@@ -601,7 +643,9 @@ private suspend fun computeRoutePolyline(
     http: OkHttpClient,
     apiKey: String,
     origin: LatLng,
-    dest: LatLng
+    dest: LatLng,
+    androidPackage: String,
+    androidCertSha1: String
 ): List<LatLng> = withContext(Dispatchers.IO) {
     val url = "https://routes.googleapis.com/directions/v2:computeRoutes"
 
@@ -619,10 +663,14 @@ private suspend fun computeRoutePolyline(
 
     val req = Request.Builder()
         .url(url)
-        .post(body)
+        .post(body) // <-- POST
         .addHeader("X-Goog-Api-Key", apiKey)
         .addHeader("X-Goog-FieldMask", "routes.polyline.encodedPolyline")
+        .addHeader("X-Android-Package", androidPackage)
+        .addHeader("X-Android-Cert", androidCertSha1)
         .build()
+
+
 
     http.newCall(req).execute().use { resp ->
         Log.d("RUTA", "ROUTES HTTP=${resp.code}")

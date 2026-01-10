@@ -36,7 +36,11 @@
         </activity>
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyC7jvVKtyYBRTJnJlxUbPR8mEqP3AbrB38" />
+            android:value="@string/maps_android_key" />
+
+        <meta-data
+            android:name="WEB_API_KEY"
+            android:value="@string/maps_web_key" />
     </application>
 
 </manifest>
